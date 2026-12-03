@@ -87,6 +87,26 @@ test('the launcher endpoints: summary for the menu bar, brief for a new session'
   assert.equal(missing.status, 400);
 });
 
+test('Open in Cursor returns the card and session file paths without launching', async () => {
+  const made = await op('card.create', { title: 'Cursor open', sessionIds: [fx.ids.root] });
+  const key = made.json.result.key;
+  const id = made.json.result.id;
+  try {
+    const res = await request('POST', '/api/open-cursor', { body: { card: key, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.match(res.json.prompt, new RegExp(`Work on Taskboard card ${key}`));
+    assert.ok(Array.isArray(res.json.files));
+    assert.ok(res.json.files.some((f) => f.endsWith(`${key}.md`)), 'includes the card file');
+    assert.ok(res.json.files.some((f) => f.endsWith('.jsonl')), 'includes a transcript');
+    assert.ok(res.json.files.some((f) => f.includes('local_') && f.endsWith('.json')), 'includes the desktop session record');
+    const missing = await request('POST', '/api/open-cursor', { body: { card: 'nope' }, headers: { 'content-type': 'application/json' } });
+    assert.equal(missing.status, 400);
+  } finally {
+    await op('card.delete', { card: id });
+  }
+});
+
 test('the server only answers local, same-origin requests', async () => {
   const rebind = await request('GET', '/api/state', { headers: { host: 'evil.example' } });
   assert.equal(rebind.status, 403);

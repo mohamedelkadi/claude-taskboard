@@ -14,7 +14,7 @@ const focus = require('./focus');
 
 const CACHE_V = 4;
 // the desktop session index has its own version: it changes when a field is added to a session's record
-const DESKTOP_V = 5;
+const DESKTOP_V = 6;
 
 function readJSON(file) {
   try {
@@ -98,7 +98,7 @@ function alsoIn(folders, own) {
   return out;
 }
 
-function slimDesktop(d) {
+function slimDesktop(d, metaFile) {
   const proj = projectOf(d.cwd || d.originCwd);
   const pts = d.postTurnSummary || null;
   const prs = [];
@@ -143,6 +143,7 @@ function slimDesktop(d) {
     tickets: ticketsIn(d.title),
     priorCliIds: Array.isArray(d.priorCliSessionIds) ? d.priorCliSessionIds.filter((x) => typeof x === 'string') : [],
     link: `claude://claude.ai/epitaxy/${d.sessionId}`,
+    metaFile: metaFile || '',
   };
 }
 
@@ -184,7 +185,7 @@ function scanDesktopSessions() {
           if (hit && hit.rec) out.push(hit.rec);
           continue;
         }
-        const rec = slimDesktop(d);
+        const rec = slimDesktop(d, file);
         desktopCache[file] = { m: st.mtimeMs, s: st.size, rec };
         desktopCacheDirty = true;
         out.push(rec);
@@ -666,8 +667,27 @@ async function sessionDetail(session) {
   };
 }
 
+/**
+ * Absolute paths of the Claude files that hold a session's history: its desktop
+ * record (when it has one) and every transcript it has used, including earlier
+ * halves after a resume. Paths that are gone from disk are left out.
+ */
+function sessionFiles(session) {
+  const out = [];
+  if (session.metaFile && fs.existsSync(session.metaFile)) out.push(session.metaFile);
+  // Force a rebuild: Open in Cursor is rare, and a transcript written since the
+  // last scan should still be offered.
+  const transcripts = indexTranscripts(true);
+  const ids = [session.cliId, ...(session.priorCliIds || [])].filter(Boolean);
+  for (const id of ids) {
+    const file = transcripts[id];
+    if (file && fs.existsSync(file) && !out.includes(file)) out.push(file);
+  }
+  return out;
+}
+
 module.exports = {
   scan, sessionDetail, scanTranscript, detailIsStale, cachedDetail, currentSession, readLive, readSidebarGroups,
   projectOf, ticketsIn, ticketsInBranch, cleanPrompt, trimText, applyPlanCall, freshDetail, handleLine, stateOf,
-  indexTranscripts, readLines,
+  indexTranscripts, readLines, sessionFiles, slimDesktop,
 };

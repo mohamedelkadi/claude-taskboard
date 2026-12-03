@@ -28,6 +28,7 @@ module.exports = {
   DIARY_DIR: path.join(DATA_DIR, 'diary'),
   ATTACH_DIR: path.join(DATA_DIR, 'attachments'),
   RUNS_DIR: path.join(DATA_DIR, 'runs'), // what each workflow run streamed
+  CURSOR_DIR: path.join(DATA_DIR, 'cursor'), // overflow path lists for Open in Cursor
   LOG_FILE: path.join(DATA_DIR, 'server.log'),
   PID_FILE: path.join(DATA_DIR, 'server.pid'),
   // read from Claude (never written)

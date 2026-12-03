@@ -41,6 +41,19 @@ function launch(target) {
   execFile('open', [target], () => {});
 }
 
+/** Open a folder in the Cursor app, then a prompt link. Switched off in tests. */
+function launchCursor(folder, promptUrl) {
+  if (process.env.TASKBOARD_NO_OPEN) return;
+  if (folder) {
+    execFile('open', ['-a', 'Cursor', folder], () => {
+      // Give Cursor a moment to bring the folder to the front before the prompt lands.
+      setTimeout(() => execFile('open', [promptUrl], () => {}), 400);
+    });
+  } else {
+    execFile('open', [promptUrl], () => {});
+  }
+}
+
 /** The few numbers and names the Mac app's menu-bar item and Dock badge show. */
 function summary() {
   const st = state || { sessions: [], routines: [], cards: [] };
@@ -371,6 +384,23 @@ async function handle(req, res) {
       const brief = view.sessionBrief(card, folder, item);
       if (!body.copyOnly) launch(view.newSessionUrl(brief, folder));
       return json(res, 200, { ok: true, brief, folder });
+    }
+    if (p === '/api/open-cursor') {
+      // Opens the card's project folder in Cursor and prefills a chat with the
+      // paths of the card file and every linked session's Claude files.
+      const card = store.findCard(store.load(), body.card);
+      const shown = state && state.cards.find((c) => c.id === card.id);
+      if (!shown) throw new store.UserError('That card is not on the board.');
+      const folder = shown.view.folder || '';
+      const handoff = view.openCursorHandoff(shown, folder, state.sessions || []);
+      if (!body.copyOnly) launchCursor(folder, handoff.url);
+      return json(res, 200, {
+        ok: true,
+        prompt: handoff.clipboard,
+        folder,
+        files: handoff.files,
+        truncated: handoff.truncated,
+      });
     }
     if (p === '/api/workflow/run') {
       // the folder the card's sessions use, for a workflow that names none
