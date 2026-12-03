@@ -156,14 +156,20 @@ function prChip(pr) {
  * The way from the board into a session. A labelled button wherever a session is
  * shown, never an icon to be found: opening the session is what the board is for.
  * A session that ran in a terminal cannot be opened in the app, so its button
- * copies the command that resumes it.
+ * copies the command that resumes it. Open in Cursor sits beside it, with that
+ * session's Claude files, so an already-started thread can continue in Cursor.
  */
 function openButton(s, look) {
   if (!s || !s.id) return '';
   const cli = s.source === 'cli';
-  const label = cli ? 'Copy resume<span class="wide"> command</span>' : 'Open<span class="wide"> in Claude</span>';
-  const title = cli ? 'It ran in a terminal: copies the command that resumes it' : 'Open this session in the Claude app';
-  return `<button class="btn small open-btn${look ? ' ' + look : ''}" data-act="open-session" data-session="${esc(s.id)}" title="${title}" data-stop>${label}</button>`;
+  const cls = `btn small open-btn${look ? ' ' + look : ''}`;
+  const claudeLabel = cli ? 'Copy resume<span class="wide"> command</span>' : 'Open<span class="wide"> in Claude</span>';
+  const claudeTitle = cli ? 'It ran in a terminal: copies the command that resumes it' : 'Open this session in the Claude app';
+  const claude = `<button class="${cls}" data-act="open-session" data-session="${esc(s.id)}" title="${claudeTitle}" data-stop>${claudeLabel}</button>`;
+  const cursorLook = look && look.includes('primary') ? look.replace(/\bprimary\b/g, 'ghost').trim() || 'ghost' : look || '';
+  const cursorCls = `btn small open-btn${cursorLook ? ' ' + cursorLook : ''}`;
+  const cursor = `<button class="${cursorCls}" data-act="open-cursor" data-session="${esc(s.id)}" title="Open in Cursor with this session's files so you can continue the work" data-stop>Open<span class="wide"> in Cursor</span></button>`;
+  return `<span class="open-btns">${claude}${cursor}</span>`;
 }
 
 const stateChip = (state) => `<span class="state-chip ${esc(state)}">${esc(STATE_LABEL[state] || state)}</span>`;
@@ -301,6 +307,20 @@ async function openSession(id) {
   }
   const j = await post('/api/open', { sessionId: id }).catch(() => null);
   if (!j || !j.ok) toast((j && j.error) || 'Could not open the Claude app.', 'error');
+}
+
+/** Open Cursor with a card's sessions, or one already-started session's files. */
+async function openInCursor({ card, sessionId } = {}) {
+  const body = sessionId ? { sessionId } : { card };
+  const j = await post('/api/open-cursor', body).catch(() => null);
+  if (!j || !j.ok) return toast((j && j.error) || 'Could not open Cursor.', 'error');
+  await copyText(j.prompt);
+  const n = (j.files && j.files.length) || 0;
+  toast(
+    j.folder
+      ? `Cursor is opening ${shortPath(j.folder)} with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). Review and send.`
+      : `Cursor is opening with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). No folder is known yet.`
+  );
 }
 
 async function copyText(text) {
@@ -482,6 +502,12 @@ ACTIONS.theme = () => {
 ACTIONS['open-card'] = (el) => openCard(el.dataset.card);
 ACTIONS['close-card'] = () => closeCard();
 ACTIONS['open-session'] = (el) => openSession(el.dataset.session);
+ACTIONS['open-cursor'] = (el) => {
+  if (el.dataset.session) return openInCursor({ sessionId: el.dataset.session });
+  const card = typeof currentCard === 'function' ? currentCard() : null;
+  if (card) return openInCursor({ card: card.key });
+  toast('Open a card first.', 'error');
+};
 ACTIONS['session-info'] = (el) => sessionModal(el.dataset.session);
 ACTIONS.ack = async (el) => {
   const s = ix().sessions.get(el.dataset.session);

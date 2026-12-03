@@ -175,11 +175,13 @@ function drawerHtml(card) {
       <select class="field" data-change="card-status" data-keep="card-status" title="Column">${d.columns.map((c) => `<option value="${esc(c.id)}"${c.id === card.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select class="field" data-change="card-priority" data-keep="card-priority" title="Priority">${Object.entries(PRIO_LABEL).map(([k, l]) => `<option value="${k}"${k === card.priority ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <span class="grow"></span>
-      <button class="btn small primary" data-act="start-session" title="${card.view.folder ? `Open a new Claude session in ${esc(shortPath(card.view.folder))}, with this card's brief already in the prompt box` : `Open a new Claude session with this card's brief already in the prompt box. No folder is known for this card's project yet, so you pick it in Claude`}">Start a session</button>
-      <button class="btn small ghost" data-act="open-cursor" title="${card.view.folder ? `Open ${esc(shortPath(card.view.folder))} in Cursor with the paths of this card and its Claude sessions` : `Open Cursor with the paths of this card and its Claude sessions`}">Open in Cursor</button>
-      <button class="btn small ghost" data-act="copy-brief" title="Copy the brief instead, to paste into a session yourself">Copy brief</button>
-      <button class="btn small ghost" data-act="card-archive">${card.archived ? 'Restore' : 'Archive'}</button>
-      <button class="btn small ghost danger" data-act="card-delete">Delete</button>
+      <div class="d-actions">
+        <button class="btn small primary" data-act="start-session" title="${card.view.folder ? `Open a new Claude session in ${esc(shortPath(card.view.folder))}, with this card's brief already in the prompt box` : `Open a new Claude session with this card's brief already in the prompt box. No folder is known for this card's project yet, so you pick it in Claude`}">Start a session</button>
+        <button class="btn small" data-act="open-cursor" title="${card.view.folder ? `Open ${esc(shortPath(card.view.folder))} in Cursor with every session on this card` : `Open Cursor with every session on this card`}">Open in Cursor</button>
+        <button class="btn small ghost" data-act="copy-brief" title="Copy the brief instead, to paste into a session yourself">Copy brief</button>
+        <button class="btn small ghost" data-act="card-archive">${card.archived ? 'Restore' : 'Archive'}</button>
+        <button class="btn small ghost danger" data-act="card-delete">Delete</button>
+      </div>
       <button class="icon-btn" data-act="close-card" title="Close (Esc)">✕</button>
     </div>
     <div class="d-body" data-scroll="drawer">
@@ -548,19 +550,6 @@ CHANGES['sub-sort'] = (el) => {
 };
 ACTIONS['start-session'] = () => startSession();
 ACTIONS['sub-start'] = (el) => startSession(el.dataset.sub);
-ACTIONS['open-cursor'] = async () => {
-  const card = currentCard();
-  if (!card) return;
-  const j = await post('/api/open-cursor', { card: card.key }).catch(() => null);
-  if (!j || !j.ok) return toast((j && j.error) || 'Could not open Cursor.', 'error');
-  await copyText(j.prompt);
-  const n = (j.files && j.files.length) || 0;
-  toast(
-    j.folder
-      ? `Cursor is opening ${shortPath(j.folder)} with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). Review and send.`
-      : `Cursor is opening with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). No folder is known for this card yet.`
-  );
-};
 async function startSession(subtask) {
   const card = currentCard();
   if (!card) return;

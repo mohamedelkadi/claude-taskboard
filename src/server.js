@@ -386,18 +386,25 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, brief, folder });
     }
     if (p === '/api/open-cursor') {
-      // Opens the card's project folder in Cursor and prefills a chat with the
-      // paths of the card file and every linked session's Claude files.
-      const card = store.findCard(store.load(), body.card);
-      const shown = state && state.cards.find((c) => c.id === card.id);
-      if (!shown) throw new store.UserError('That card is not on the board.');
-      const folder = shown.view.folder || '';
-      const handoff = view.openCursorHandoff(shown, folder, state.sessions || []);
-      if (!body.copyOnly) launchCursor(folder, handoff.url);
+      // Card: every linked session. Session: that one session's files (resume).
+      let handoff;
+      if (body.sessionId) {
+        const s = (state && state.sessions || []).find((x) => x.id === body.sessionId);
+        if (!s) throw new store.UserError('That session is not on the board.');
+        const shown = s.cardId && state.cards.find((c) => c.id === s.cardId);
+        handoff = view.sessionCursorHandoff(s, shown || null, (shown && shown.view.folder) || '');
+      } else {
+        const card = store.findCard(store.load(), body.card);
+        const shown = state && state.cards.find((c) => c.id === card.id);
+        if (!shown) throw new store.UserError('That card is not on the board.');
+        const folder = shown.view.folder || '';
+        handoff = view.cardCursorHandoff(shown, folder, state.sessions || []);
+      }
+      if (!body.copyOnly) launchCursor(handoff.folder || '', handoff.url);
       return json(res, 200, {
         ok: true,
         prompt: handoff.clipboard,
-        folder,
+        folder: handoff.folder || '',
         files: handoff.files,
         truncated: handoff.truncated,
       });

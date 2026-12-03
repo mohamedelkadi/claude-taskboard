@@ -424,7 +424,7 @@ test('Open in Cursor lists the card file and each session\'s Claude files', () =
   const st = state();
   view.exportMarkdown(st);
   const shown = card(st, 'Cursor handoff');
-  const handoff = view.openCursorHandoff(shown, '/work/app', st.sessions);
+  const handoff = view.cardCursorHandoff(shown, '/work/app', st.sessions);
   const cardFile = path.join(P.CARDS_DIR, `${shown.key}.md`);
   assert.ok(handoff.files.includes(cardFile));
   assert.ok(handoff.files.includes(root.metaFile));
@@ -435,6 +435,13 @@ test('Open in Cursor lists the card file and each session\'s Claude files', () =
   assert.ok(handoff.url.length <= view.CURSOR_URL_MAX);
   assert.equal(handoff.truncated, false);
   assert.equal(handoff.clipboard, handoff.prompt);
+
+  const one = view.sessionCursorHandoff(root, shown, '/work/app');
+  assert.match(one.prompt, /Continue the work from Claude session/);
+  assert.ok(one.files.includes(cardFile));
+  assert.ok(one.files.includes(root.metaFile));
+  assert.ok(one.files.includes(fx.transcript));
+  assert.equal(one.folder, '/work/app');
   store.apply('card.delete', { card: made.id });
 });
 
@@ -452,7 +459,7 @@ test('Open in Cursor shortens the link when the path list would exceed 10,000 ch
   shown.view.subs = [{ id: 's_fake', sessionId: fx.ids.root, kind: 'session' }];
   st.sessions.find((s) => s.id === fx.ids.root).cardId = shown.id;
   try {
-    const handoff = view.openCursorHandoff(shown, '/work/app', st.sessions);
+    const handoff = view.cardCursorHandoff(shown, '/work/app', st.sessions);
     assert.equal(handoff.truncated, true);
     assert.ok(handoff.url.length <= view.CURSOR_URL_MAX, `url length ${handoff.url.length}`);
     const listFile = path.join(P.CURSOR_DIR, `${shown.key}.md`);

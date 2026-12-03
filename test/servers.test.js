@@ -100,6 +100,12 @@ test('Open in Cursor returns the card and session file paths without launching',
     assert.ok(res.json.files.some((f) => f.endsWith(`${key}.md`)), 'includes the card file');
     assert.ok(res.json.files.some((f) => f.endsWith('.jsonl')), 'includes a transcript');
     assert.ok(res.json.files.some((f) => f.includes('local_') && f.endsWith('.json')), 'includes the desktop session record');
+
+    const one = await request('POST', '/api/open-cursor', { body: { sessionId: fx.ids.root, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(one.status, 200);
+    assert.match(one.json.prompt, /Continue the work from Claude session/);
+    assert.ok(one.json.files.some((f) => f.endsWith('.jsonl')));
+
     const missing = await request('POST', '/api/open-cursor', { body: { card: 'nope' }, headers: { 'content-type': 'application/json' } });
     assert.equal(missing.status, 400);
   } finally {
