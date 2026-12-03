@@ -106,6 +106,17 @@ test('Open in Cursor returns the card and session file paths without launching',
     assert.match(one.json.prompt, /Continue the work from Claude session/);
     assert.ok(one.json.files.some((f) => f.endsWith('.jsonl')));
 
+    const added = await op('subtask.add', { card: id, title: 'Write the ranking test' });
+    const itemId = added.json.result.id;
+    const sub = await request('POST', '/api/open-cursor', { body: { card: key, subtask: itemId, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(sub.status, 200);
+    assert.match(sub.json.prompt, /Write the ranking test/);
+    assert.match(sub.json.prompt, new RegExp(`sub-task ${itemId}`));
+    assert.ok(sub.json.files.some((f) => f.endsWith(`${key}.md`)));
+
+    const fromSession = await request('POST', '/api/open-cursor', { body: { card: key, subtask: fx.ids.root, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(fromSession.status, 400);
+
     const missing = await request('POST', '/api/open-cursor', { body: { card: 'nope' }, headers: { 'content-type': 'application/json' } });
     assert.equal(missing.status, 400);
   } finally {

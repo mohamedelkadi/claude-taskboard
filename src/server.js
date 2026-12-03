@@ -386,7 +386,7 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, brief, folder });
     }
     if (p === '/api/open-cursor') {
-      // Card: every linked session. Session: that one session's files (resume).
+      // Session: resume one. Sub-task: start that checklist item. Card: whole task.
       let handoff;
       if (body.sessionId) {
         const s = (state && state.sessions || []).find((x) => x.id === body.sessionId);
@@ -398,7 +398,17 @@ async function handle(req, res) {
         const shown = state && state.cards.find((c) => c.id === card.id);
         if (!shown) throw new store.UserError('That card is not on the board.');
         const folder = shown.view.folder || '';
-        handoff = view.cardCursorHandoff(shown, folder, state.sessions || []);
+        if (body.subtask) {
+          const item = store.findSubtask(card, body.subtask);
+          if (item.sessionId || item.routineId) {
+            throw new store.UserError('Start in Cursor from a checklist item, not from a session.');
+          }
+          // Prefer the view row (has forSub children); fall back to the store item.
+          const viewItem = (shown.view.subs || []).find((s) => s.id === item.id) || item;
+          handoff = view.subtaskCursorHandoff(shown, viewItem, folder, state.sessions || []);
+        } else {
+          handoff = view.cardCursorHandoff(shown, folder, state.sessions || []);
+        }
       }
       if (!body.copyOnly) launchCursor(handoff.folder || '', handoff.url);
       return json(res, 200, {

@@ -309,17 +309,18 @@ async function openSession(id) {
   if (!j || !j.ok) toast((j && j.error) || 'Could not open the Claude app.', 'error');
 }
 
-/** Open Cursor with a card's sessions, or one already-started session's files. */
-async function openInCursor({ card, sessionId } = {}) {
-  const body = sessionId ? { sessionId } : { card };
+/** Open Cursor for a card, one session, or a checklist sub-task. */
+async function openInCursor({ card, sessionId, subtask } = {}) {
+  const body = sessionId ? { sessionId } : { card, subtask };
   const j = await post('/api/open-cursor', body).catch(() => null);
   if (!j || !j.ok) return toast((j && j.error) || 'Could not open Cursor.', 'error');
   await copyText(j.prompt);
   const n = (j.files && j.files.length) || 0;
+  const what = subtask ? 'this sub-task' : sessionId ? 'this session' : 'this card';
   toast(
     j.folder
-      ? `Cursor is opening ${shortPath(j.folder)} with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). Review and send.`
-      : `Cursor is opening with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). No folder is known yet.`
+      ? `Cursor is opening ${shortPath(j.folder)} for ${what} with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). Review and send.`
+      : `Cursor is opening for ${what} with ${n} file path${n === 1 ? '' : 's'} in the chat (also on your clipboard). No folder is known yet.`
   );
 }
 
@@ -505,8 +506,8 @@ ACTIONS['open-session'] = (el) => openSession(el.dataset.session);
 ACTIONS['open-cursor'] = (el) => {
   if (el.dataset.session) return openInCursor({ sessionId: el.dataset.session });
   const card = typeof currentCard === 'function' ? currentCard() : null;
-  if (card) return openInCursor({ card: card.key });
-  toast('Open a card first.', 'error');
+  if (!card) return toast('Open a card first.', 'error');
+  return openInCursor({ card: card.key, subtask: el.dataset.sub || undefined });
 };
 ACTIONS['session-info'] = (el) => sessionModal(el.dataset.session);
 ACTIONS.ack = async (el) => {

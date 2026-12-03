@@ -442,6 +442,14 @@ test('Open in Cursor lists the card file and each session\'s Claude files', () =
   assert.ok(one.files.includes(root.metaFile));
   assert.ok(one.files.includes(fx.transcript));
   assert.equal(one.folder, '/work/app');
+
+  const item = store.apply('subtask.add', { card: made.id, title: 'Rank the results' });
+  const withItem = card(state(), 'Cursor handoff');
+  const sub = view.subtaskCursorHandoff(withItem, item, '/work/app', st.sessions);
+  assert.match(sub.prompt, new RegExp(`sub-task ${item.id} "Rank the results"`));
+  assert.match(sub.prompt, /Then: Rank the results/);
+  assert.ok(sub.files.includes(cardFile));
+  assert.equal(sub.folder, '/work/app');
   store.apply('card.delete', { card: made.id });
 });
 
