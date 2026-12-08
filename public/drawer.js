@@ -106,7 +106,7 @@ function subRow(card, sub) {
 
   const buttons = linked
     ? `${openButton(s, sub.state === 'needs_you' ? 'primary' : '')}<button class="icon-btn" data-act="${s ? 'sub-toggle' : 'sub-remove'}" data-sub="${esc(sub.id)}" title="${s ? 'Details' : 'Remove'}">${s ? (open ? '▴' : '▾') : '✕'}</button>`
-    : `<button class="btn small ghost sub-start" data-act="sub-start" data-sub="${esc(sub.id)}" title="Open a new Claude session for this sub-task, with the card as its context. This item becomes that session.">▶ Start</button><button class="icon-btn" data-act="sub-remove" data-sub="${esc(sub.id)}" title="Remove">✕</button>`;
+    : `<span class="open-btns sub-starts"><button class="btn small ghost sub-start" data-act="sub-start" data-sub="${esc(sub.id)}" title="Open a new Claude session for this sub-task, with the card as its context. This item becomes that session.">▶ Claude</button><button class="btn small ghost sub-start" data-act="open-cursor" data-sub="${esc(sub.id)}" title="Open Cursor for this sub-task with the card's files as context">▶ Cursor</button></span><button class="icon-btn" data-act="sub-remove" data-sub="${esc(sub.id)}" title="Remove">✕</button>`;
 
   return `<div class="sub${sub.status === 'done' ? ' is-done' : ''}${linked ? ' linked' : ''}${open ? ' expanded' : ''}${sub.depth ? ' nested' : ''}">${select}<div class="sub-main">${title}${meta}${needs}${detail}</div>${buttons}</div>`;
 }
@@ -148,7 +148,10 @@ function drawerHtml(card) {
   const open = [];
   const done = [];
   let into = open;
-  for (const s of SubSort.subTree(v.subs, S.subSort)) {
+  const tree = SubSort.subTree(v.subs, S.subSort);
+  const shown = S.hideDoneSubs ? SubSort.hideDone(tree) : tree;
+  const hidden = tree.length - shown.length;
+  for (const s of shown) {
     if (!s.depth) into = folds(s) ? done : open;
     into.push(s);
   }
@@ -175,10 +178,13 @@ function drawerHtml(card) {
       <select class="field" data-change="card-status" data-keep="card-status" title="Column">${d.columns.map((c) => `<option value="${esc(c.id)}"${c.id === card.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select class="field" data-change="card-priority" data-keep="card-priority" title="Priority">${Object.entries(PRIO_LABEL).map(([k, l]) => `<option value="${k}"${k === card.priority ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <span class="grow"></span>
-      <button class="btn small primary" data-act="start-session" title="${card.view.folder ? `Open a new Claude session in ${esc(shortPath(card.view.folder))}, with this card's brief already in the prompt box` : `Open a new Claude session with this card's brief already in the prompt box. No folder is known for this card's project yet, so you pick it in Claude`}">Start a session</button>
-      <button class="btn small ghost" data-act="copy-brief" title="Copy the brief instead, to paste into a session yourself">Copy brief</button>
-      <button class="btn small ghost" data-act="card-archive">${card.archived ? 'Restore' : 'Archive'}</button>
-      <button class="btn small ghost danger" data-act="card-delete">Delete</button>
+      <div class="d-actions">
+        <button class="btn small primary" data-act="start-session" title="${card.view.folder ? `Open a new Claude session in ${esc(shortPath(card.view.folder))}, with this card's brief already in the prompt box` : `Open a new Claude session with this card's brief already in the prompt box. No folder is known for this card's project yet, so you pick it in Claude`}">Start a session</button>
+        <button class="btn small" data-act="open-cursor" title="${card.view.folder ? `Open ${esc(shortPath(card.view.folder))} in Cursor with every session on this card` : `Open Cursor with every session on this card`}">Open in Cursor</button>
+        <button class="btn small ghost" data-act="copy-brief" title="Copy the brief instead, to paste into a session yourself">Copy brief</button>
+        <button class="btn small ghost" data-act="card-archive">${card.archived ? 'Restore' : 'Archive'}</button>
+        <button class="btn small ghost danger" data-act="card-delete">Delete</button>
+      </div>
       <button class="icon-btn" data-act="close-card" title="Close (Esc)">✕</button>
     </div>
     <div class="d-body" data-scroll="drawer">
@@ -196,8 +202,9 @@ function drawerHtml(card) {
       <div class="sec"><div class="sec-head"><h4>Description</h4></div>${desc}</div>
 
       <div class="sec">
-        <div class="sec-head"><h4>Sub-tasks</h4><span class="muted">${v.counts.done}/${v.counts.total}</span>${v.counts.total ? `<div class="bar" style="max-width:160px"><i style="width:${pct}%"></i></div>` : ''}${v.subs.length > 1 ? `<span class="grow"></span><select class="field sub-sort" data-change="sub-sort" data-keep="sub-sort" title="Order of the sub-tasks">${Object.entries(SubSort.SORTS).map(([k, l]) => `<option value="${k}"${k === S.subSort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>
+        <div class="sec-head"><h4>Sub-tasks</h4><span class="muted">${v.counts.done}/${v.counts.total}</span>${v.counts.total ? `<div class="bar" style="max-width:160px"><i style="width:${pct}%"></i></div>` : ''}${v.subs.length > 1 ? `<span class="grow"></span><select class="field sub-sort" data-change="sub-sort" data-keep="sub-sort" title="Order of the sub-tasks">${Object.entries(SubSort.SORTS).map(([k, l]) => `<option value="${k}"${k === S.subSort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}${v.counts.done || S.hideDoneSubs ? `<label class="hide-done" title="Hide every done sub-task, sessions too, to find what is still pending"><input type="checkbox" data-change="hide-done-subs"${S.hideDoneSubs ? ' checked' : ''}> Hide done</label>` : ''}</div>
         ${open.map((s) => subRow(card, s)).join('')}
+        ${hidden ? `<div class="muted hidden-done">${hidden} done sub-task${hidden === 1 ? '' : 's'} hidden${shown.length ? '' : ' · nothing pending'}</div>` : ''}
         ${!v.subs.length ? '<div class="muted" style="padding:4px 8px">No sub-tasks yet. Add checklist items, or link the Claude sessions doing the work.</div>' : ''}
         ${done.length ? `<button class="fold" data-act="toggle-done-subs">${S.showDoneSubs ? '▾ Hide' : '▸ Show'} ${done.length} done</button>${S.showDoneSubs ? done.map((s) => subRow(card, s)).join('') : ''}` : ''}
         <div class="add-row">
@@ -544,6 +551,13 @@ CHANGES['sub-sort'] = (el) => {
     localStorage.setItem('tb-sub-sort', S.subSort);
   } catch (_) {}
   render();
+};
+CHANGES['hide-done-subs'] = (el) => {
+  S.hideDoneSubs = el.checked;
+  try {
+    localStorage.setItem('tb-hide-done-subs', S.hideDoneSubs ? '1' : '0');
+  } catch (_) {}
+  renderDrawer();
 };
 ACTIONS['start-session'] = () => startSession();
 ACTIONS['sub-start'] = (el) => startSession(el.dataset.sub);

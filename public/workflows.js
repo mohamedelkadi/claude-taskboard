@@ -6,7 +6,7 @@
 const WF_ACCESS = {
   read: { label: 'Read and report', short: 'Read only', text: 'Reads files and runs only the commands your Claude settings already allow. It cannot change anything. The safe place to start.' },
   edit: { label: 'Edit files', short: 'Edits files', text: 'Also creates and edits files in its folder. Other commands still have to be allowed in your Claude settings, or they are skipped.' },
-  full: { label: 'Anything', short: 'Anything', text: 'Runs any command and edits anything without asking. Only for prompts and folders you trust completely.' },
+  full: { label: 'Bypass permissions', short: 'Bypasses permissions', text: 'Skips every permission check: runs any command and edits anything without asking. Only for prompts and folders you trust completely.' },
 };
 const RUN_LABEL = { running: 'Running', succeeded: 'Succeeded', failed: 'Failed', timeout: 'Timed out', stopped: 'Stopped', interrupted: 'Interrupted' };
 const RUN_CLASS = { running: 'running', succeeded: 'done', failed: 'failed', timeout: 'failed', interrupted: 'failed', stopped: 'idle' };
@@ -109,7 +109,7 @@ function runsTable(runs) {
     .map(
       (r) => `<div class="wf-run">${runChip(r)}<span title="${esc(fullDate(r.startedAt))}">${esc(fullDate(r.startedAt))}</span><span class="muted">${esc(TRIGGER_LABEL[r.trigger] || '')}${r.endedAt ? ` · ${esc(duration(r.endedAt - r.startedAt))}` : ''}</span><span class="grow"></span>
         <button class="btn small ghost" data-act="wf-log" data-run="${esc(r.id)}">Log</button>
-        ${r.status !== 'running' ? `<button class="btn small ghost" data-act="wf-resume" data-run="${esc(r.id)}" title="Copy the command that opens this run's session in a terminal, to ask it follow-up questions">Continue in terminal</button>` : ''}</div>`
+        ${r.status !== 'running' ? runOpenButtons(r.id, 'small ghost') : ''}</div>`
     )
     .join('')}</div>`;
 }
@@ -339,10 +339,10 @@ ACTIONS['wf-save'] = async (el) => {
     $('#wf-prompt').focus();
     return toast('Say what Claude should do.', 'error');
   }
-  // "Anything" is the one choice that can do harm unattended: it has to be said in so many words
+  // "Bypass permissions" is the one choice that can do harm unattended: it has to be said in so many words
   if (wf.access === 'full' && !$('#wf-trust').checked) {
     $('.wf-trust').classList.add('ask');
-    return toast('Tick the box under “Anything” to confirm, or pick a safer choice.', 'error');
+    return toast('Tick the box under “Bypass permissions” to confirm, or pick a safer choice.', 'error');
   }
   const saved = await op('workflow.save', { card: cardId, workflow: wf });
   if (!saved) return; // the reason is already in a toast; the form stays as it was typed
@@ -404,11 +404,31 @@ function findRun(runId) {
   return null;
 }
 
+/** A finished run's session opens in the Claude app, or resumes in a terminal. */
+function runOpenButtons(runId, look) {
+  return `<button class="btn ${look}" data-act="wf-open-claude" data-run="${esc(runId)}" title="Open this run's session in the Claude app to ask it follow-up questions">Open in Claude</button><button class="btn ${look}" data-act="wf-resume" data-run="${esc(runId)}" title="Copy the command that resumes this run's session in a terminal, with the same permissions">Continue in terminal</button>`;
+}
+
+// the follow-up keeps what the workflow was allowed to do
+const RESUME_FLAGS = { read: '', edit: ' --permission-mode acceptEdits', full: ' --dangerously-skip-permissions' };
+
 ACTIONS['wf-resume'] = async (el) => {
   const hit = findRun(el.dataset.run);
   if (!hit) return;
-  await copyText(`cd ${JSON.stringify(hit.run.cwd)} && claude --resume ${hit.run.sessionId}`);
+  const flags = RESUME_FLAGS[(hit.wf && hit.wf.access) || 'read'] || '';
+  await copyText(`cd ${JSON.stringify(hit.run.cwd)} && claude --resume ${hit.run.sessionId}${flags}`);
   toast('Command copied. Paste it in a terminal to pick up where that run stopped.');
+};
+
+ACTIONS['wf-open-claude'] = async (el) => {
+  const hit = findRun(el.dataset.run);
+  const j = await post('/api/workflow/open', { run: el.dataset.run }).catch(() => null);
+  if (!j || !j.ok) return toast((j && j.error) || 'Could not open the Claude app.', 'error');
+  toast(
+    hit && hit.wf && hit.wf.access === 'full'
+      ? 'Opening the run in the Claude app. Pick Bypass permissions in its mode menu to keep going without prompts.'
+      : 'Opening the run in the Claude app.'
+  );
 };
 
 // ---------- the log ----------
@@ -430,7 +450,7 @@ function logHtml(runId, events) {
       ${rows || `<div class="muted">${r && r.status === 'running' ? 'Waiting for Claude to start…' : 'Nothing was recorded for this run.'}</div>`}
       ${r && r.status === 'running' ? '<div class="log-ev status"><span class="log-ic"><i class="spin"></i></span><div class="muted">Working…</div></div>' : ''}
     </div>
-    <div class="dlg-foot">${r && r.status !== 'running' ? '<button class="btn ghost" data-act="wf-resume" data-run="' + esc(runId) + '" title="Copy the command that opens this run in a terminal">Continue in terminal</button>' : ''}<span class="grow"></span>
+    <div class="dlg-foot">${r && r.status !== 'running' ? runOpenButtons(runId, 'ghost') : ''}<span class="grow"></span>
       ${r && r.status === 'running' ? `<button class="btn danger" data-act="wf-stop" data-run="${esc(runId)}">Stop</button>` : ''}<button class="btn" data-act="modal-close">Close</button></div></div>`;
 }
 

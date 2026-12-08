@@ -41,6 +41,19 @@ function launch(target) {
   execFile('open', [target], () => {});
 }
 
+/** Open a folder in the Cursor app, then a prompt link. Switched off in tests. */
+function launchCursor(folder, promptUrl) {
+  if (process.env.TASKBOARD_NO_OPEN) return;
+  if (folder) {
+    execFile('open', ['-a', 'Cursor', folder], () => {
+      // Give Cursor a moment to bring the folder to the front before the prompt lands.
+      setTimeout(() => execFile('open', [promptUrl], () => {}), 400);
+    });
+  } else {
+    execFile('open', [promptUrl], () => {});
+  }
+}
+
 /** The few numbers and names the Mac app's menu-bar item and Dock badge show. */
 function summary() {
   const st = state || { sessions: [], routines: [], cards: [] };
@@ -372,6 +385,40 @@ async function handle(req, res) {
       if (!body.copyOnly) launch(view.newSessionUrl(brief, folder));
       return json(res, 200, { ok: true, brief, folder });
     }
+    if (p === '/api/open-cursor') {
+      // Session: resume one. Sub-task: start that checklist item. Card: whole task.
+      let handoff;
+      if (body.sessionId) {
+        const s = (state && state.sessions || []).find((x) => x.id === body.sessionId);
+        if (!s) throw new store.UserError('That session is not on the board.');
+        const shown = s.cardId && state.cards.find((c) => c.id === s.cardId);
+        handoff = view.sessionCursorHandoff(s, shown || null, (shown && shown.view.folder) || '');
+      } else {
+        const card = store.findCard(store.load(), body.card);
+        const shown = state && state.cards.find((c) => c.id === card.id);
+        if (!shown) throw new store.UserError('That card is not on the board.');
+        const folder = shown.view.folder || '';
+        if (body.subtask) {
+          const item = store.findSubtask(card, body.subtask);
+          if (item.sessionId || item.routineId) {
+            throw new store.UserError('Start in Cursor from a checklist item, not from a session.');
+          }
+          // Prefer the view row (has forSub children); fall back to the store item.
+          const viewItem = (shown.view.subs || []).find((s) => s.id === item.id) || item;
+          handoff = view.subtaskCursorHandoff(shown, viewItem, folder, state.sessions || []);
+        } else {
+          handoff = view.cardCursorHandoff(shown, folder, state.sessions || []);
+        }
+      }
+      if (!body.copyOnly) launchCursor(handoff.folder || '', handoff.url);
+      return json(res, 200, {
+        ok: true,
+        prompt: handoff.clipboard,
+        folder: handoff.folder || '',
+        files: handoff.files,
+        truncated: handoff.truncated,
+      });
+    }
     if (p === '/api/workflow/run') {
       // the folder the card's sessions use, for a workflow that names none
       const card = store.findCard(store.load(), body.card);
@@ -379,6 +426,18 @@ async function handle(req, res) {
       const run = workflows.start(card.id, body.workflow, body.trigger === 'claude' ? 'claude' : 'manual', shown && shown.view.folder);
       rebuild();
       return send(res, 200, `{"ok":true,"result":${JSON.stringify(run)},"state":${stateJson}}`);
+    }
+    if (p === '/api/workflow/open') {
+      // Opens a finished run's session in the Claude app, which imports it from its
+      // transcript. Only ever a run's own session id; never a URL from the request.
+      const runId = String(body.run || '');
+      const card = store.load().cards.find((c) => (c.runs || []).some((r) => r.id === runId));
+      const run = card && card.runs.find((r) => r.id === runId);
+      if (!run) throw new store.UserError('That run is gone.');
+      if (run.status === 'running') throw new store.UserError('It is still running. Open it once it has finished.');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(run.sessionId || '')) throw new store.UserError('That run has no session to open.');
+      launch(`claude://resume?session=${run.sessionId}`);
+      return json(res, 200, { ok: true });
     }
     if (p === '/api/workflow/stop') {
       if (!workflows.stop(String(body.run || ''), 'manual')) throw new store.UserError('That run is not running any more.');

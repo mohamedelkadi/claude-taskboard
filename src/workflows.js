@@ -18,7 +18,7 @@ const ACCESS = {
   // what the run may do without anyone there to approve it
   read: { label: 'Read and report', mode: 'dontAsk' },
   edit: { label: 'Edit files', mode: 'acceptEdits' },
-  full: { label: 'Anything', mode: 'bypassPermissions' },
+  full: { label: 'Bypass permissions', mode: 'bypassPermissions' },
 };
 const SCHEDULES = ['manual', 'hourly', 'daily', 'weekdays', 'weekly'];
 const MODELS = ['', 'opus', 'sonnet', 'haiku'];

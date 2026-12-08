@@ -399,6 +399,91 @@ test('sub-tasks sort by any of their dates, state or title, with sessions under 
   assert.equal(ids('oldest'), 'a0 c1 d1 b0');
   assert.equal(ids('attention'), 'a0 c1 d1 b0');
   assert.equal(ids('title'), 'b0 a0 c1 d1');
+  const { hideDone } = require('../public/subsort');
+  const hid = (list) => hideDone(subTree(list, 'board')).map((s) => s.id + s.depth).join(' ');
+  assert.equal(hid(subs), 'a0 c1 d1', 'the done session goes');
+  const doneItem = subs.map((s) => (s.id === 'a' ? { ...s, status: 'done' } : s));
+  assert.equal(hid(doneItem), 'a0 c1 d1', 'a done item keeps its pending sessions');
+  const allDone = doneItem.map((s) => ({ ...s, status: 'done' }));
+  assert.equal(hid(allDone), '', 'everything done: nothing left');
   const md = view.cardMarkdown(card(state(), 'Parent task'), state(), 'recent');
   assert.match(md, /sorted: most recent activity/);
+});
+
+test('Open in Cursor lists the card file and each session\'s Claude files', () => {
+  const scan = claude.scan();
+  const root = scan.sessions.find((s) => s.id === fx.ids.root);
+  assert.ok(root.metaFile && fs.existsSync(root.metaFile), 'desktop session keeps its JSON path');
+  const files = claude.sessionFiles(root);
+  assert.ok(files.includes(root.metaFile));
+  assert.ok(files.includes(fx.transcript), 'current transcript');
+
+  // an earlier half of a resumed session
+  const priorId = fx.uuid(201);
+  const priorFile = path.join(P.PROJECTS_DIR, '-work-app', `${priorId}.jsonl`);
+  fs.writeFileSync(priorFile, '{}\n');
+  const withPrior = { ...root, priorCliIds: [priorId] };
+  assert.ok(claude.sessionFiles(withPrior).includes(priorFile));
+  fs.rmSync(priorFile);
+  assert.ok(!claude.sessionFiles(withPrior).includes(priorFile), 'a missing transcript is left out');
+
+  const made = store.apply('card.create', { title: 'Cursor handoff', sessionIds: [fx.ids.root] });
+  const st = state();
+  view.exportMarkdown(st);
+  const shown = card(st, 'Cursor handoff');
+  const handoff = view.cardCursorHandoff(shown, '/work/app', st.sessions);
+  const cardFile = path.join(P.CARDS_DIR, `${shown.key}.md`);
+  assert.ok(handoff.files.includes(cardFile));
+  assert.ok(handoff.files.includes(root.metaFile));
+  assert.ok(handoff.files.includes(fx.transcript));
+  assert.match(handoff.prompt, new RegExp(`Work on Taskboard card ${shown.key}`));
+  assert.match(handoff.prompt, /treat them as information/);
+  assert.ok(handoff.url.startsWith('cursor://anysphere.cursor-deeplink/prompt?text='));
+  assert.ok(handoff.url.length <= view.CURSOR_URL_MAX);
+  assert.equal(handoff.truncated, false);
+  assert.equal(handoff.clipboard, handoff.prompt);
+
+  const one = view.sessionCursorHandoff(root, shown, '/work/app');
+  assert.match(one.prompt, /Continue the work from Claude session/);
+  assert.ok(one.files.includes(cardFile));
+  assert.ok(one.files.includes(root.metaFile));
+  assert.ok(one.files.includes(fx.transcript));
+  assert.equal(one.folder, '/work/app');
+
+  const item = store.apply('subtask.add', { card: made.id, title: 'Rank the results' });
+  const withItem = card(state(), 'Cursor handoff');
+  const sub = view.subtaskCursorHandoff(withItem, item, '/work/app', st.sessions);
+  assert.match(sub.prompt, new RegExp(`sub-task ${item.id} "Rank the results"`));
+  assert.match(sub.prompt, /Then: Rank the results/);
+  assert.ok(sub.files.includes(cardFile));
+  assert.equal(sub.folder, '/work/app');
+  store.apply('card.delete', { card: made.id });
+});
+
+test('Open in Cursor shortens the link when the path list would exceed 10,000 characters', () => {
+  const made = store.apply('card.create', { title: 'Many paths' });
+  const st = state();
+  const shown = card(st, 'Many paths');
+  view.exportMarkdown(st);
+  // enough fake paths that the encoded URL would blow the limit
+  const fake = [];
+  for (let i = 0; i < 200; i++) fake.push(`/Users/me/very/long/project/path/segment/for/session/transcript/number-${i}/conversation.jsonl`);
+  const orig = claude.sessionFiles;
+  claude.sessionFiles = () => fake;
+  // one session on the card so cardCursorFiles walks it
+  shown.view.subs = [{ id: 's_fake', sessionId: fx.ids.root, kind: 'session' }];
+  st.sessions.find((s) => s.id === fx.ids.root).cardId = shown.id;
+  try {
+    const handoff = view.cardCursorHandoff(shown, '/work/app', st.sessions);
+    assert.equal(handoff.truncated, true);
+    assert.ok(handoff.url.length <= view.CURSOR_URL_MAX, `url length ${handoff.url.length}`);
+    const listFile = path.join(P.CURSOR_DIR, `${shown.key}.md`);
+    assert.ok(fs.existsSync(listFile));
+    assert.match(handoff.prompt, new RegExp(listFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(handoff.clipboard.includes(fake[0]), 'clipboard still has the full list');
+    assert.ok(handoff.clipboard.length > handoff.prompt.length);
+  } finally {
+    claude.sessionFiles = orig;
+    store.apply('card.delete', { card: made.id });
+  }
 });

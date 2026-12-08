@@ -87,6 +87,64 @@ test('the launcher endpoints: summary for the menu bar, brief for a new session'
   assert.equal(missing.status, 400);
 });
 
+test('a finished workflow run opens in the Claude app; a running one does not', async () => {
+  const made = await op('card.create', { title: 'Run to open' });
+  const key = made.json.result.key;
+  const sid = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+  store.mutate((b) => {
+    const card = store.findCard(b, key);
+    card.runs = [
+      { id: 'r_done0001', workflowId: 'w_x', status: 'succeeded', sessionId: sid, cwd: '/tmp' },
+      { id: 'r_live0001', workflowId: 'w_x', status: 'running', sessionId: sid, cwd: '/tmp' },
+      { id: 'r_bad00001', workflowId: 'w_x', status: 'failed', sessionId: 'not-a-uuid', cwd: '/tmp' },
+    ];
+  });
+  const post = (run) => request('POST', '/api/workflow/open', { body: { run }, headers: { 'content-type': 'application/json' } });
+  assert.equal((await post('r_done0001')).json.ok, true);
+  const live = await post('r_live0001');
+  assert.equal(live.status, 400);
+  assert.match(live.json.error, /still running/);
+  assert.equal((await post('r_bad00001')).status, 400, 'only a real session id is ever put in the link');
+  assert.equal((await post('r_gone0001')).status, 400);
+});
+
+test('Open in Cursor returns the card and session file paths without launching', async () => {
+  const made = await op('card.create', { title: 'Cursor open', sessionIds: [fx.ids.root] });
+  const key = made.json.result.key;
+  const id = made.json.result.id;
+  try {
+    const res = await request('POST', '/api/open-cursor', { body: { card: key, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.match(res.json.prompt, new RegExp(`Work on Taskboard card ${key}`));
+    assert.ok(Array.isArray(res.json.files));
+    assert.ok(res.json.files.some((f) => f.endsWith(`${key}.md`)), 'includes the card file');
+    assert.ok(res.json.files.some((f) => f.endsWith('.jsonl')), 'includes a transcript');
+    assert.ok(res.json.files.some((f) => f.includes('local_') && f.endsWith('.json')), 'includes the desktop session record');
+
+    const one = await request('POST', '/api/open-cursor', { body: { sessionId: fx.ids.root, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(one.status, 200);
+    assert.match(one.json.prompt, /Continue the work from Claude session/);
+    assert.ok(one.json.files.some((f) => f.endsWith('.jsonl')));
+
+    const added = await op('subtask.add', { card: id, title: 'Write the ranking test' });
+    const itemId = added.json.result.id;
+    const sub = await request('POST', '/api/open-cursor', { body: { card: key, subtask: itemId, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(sub.status, 200);
+    assert.match(sub.json.prompt, /Write the ranking test/);
+    assert.match(sub.json.prompt, new RegExp(`sub-task ${itemId}`));
+    assert.ok(sub.json.files.some((f) => f.endsWith(`${key}.md`)));
+
+    const fromSession = await request('POST', '/api/open-cursor', { body: { card: key, subtask: fx.ids.root, copyOnly: true }, headers: { 'content-type': 'application/json' } });
+    assert.equal(fromSession.status, 400);
+
+    const missing = await request('POST', '/api/open-cursor', { body: { card: 'nope' }, headers: { 'content-type': 'application/json' } });
+    assert.equal(missing.status, 400);
+  } finally {
+    await op('card.delete', { card: id });
+  }
+});
+
 test('the server only answers local, same-origin requests', async () => {
   const rebind = await request('GET', '/api/state', { headers: { host: 'evil.example' } });
   assert.equal(rebind.status, 403);
