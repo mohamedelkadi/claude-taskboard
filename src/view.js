@@ -156,6 +156,17 @@ function buildState(board, scanResult) {
     s.cardId = null;
     s.hidden = !!(meta[s.id] && meta[s.id].hidden);
     s.workflowRun = !!(meta[s.id] && meta[s.id].workflow); // a run of one of a card's workflows
+    // a one-off question asked from a card: kept out of the unsorted list, and off the card's sub-tasks
+    if (s.askCard) {
+      s.hidden = true;
+      s.askClosed = !!(s.archived || (meta[s.id] && meta[s.id].askClosed));
+    }
+  }
+  const asksByCard = new Map();
+  for (const s of sessions) {
+    if (!s.askCard || s.askClosed) continue;
+    if (!asksByCard.has(s.askCard)) asksByCard.set(s.askCard, []);
+    asksByCard.get(s.askCard).push(s);
   }
   const routines = buildRoutines(sessions);
   const ctx = { byId, routines };
@@ -196,7 +207,11 @@ function buildState(board, scanResult) {
     const tracked = new Set([...prs.values()].map(resources.trackedPr));
     const related = resources.merge(subs.map((sub) => (byId.get(sub.sessionId) || {}).resources)).filter((r) => !tracked.has(r.key));
     const folder = folderOf(card);
-    return { ...card, view: { subs, counts, prs: [...prs.values()], resources: related, tickets: [...tickets], lastActivityAt: lastActivityAt || card.updatedAt, folder, workflows: workflowViews(card, folder) } };
+    // open questions asked from this card: shown on it, but never part of its context
+    const asks = (asksByCard.get(card.key) || [])
+      .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+      .map((s) => ({ sessionId: s.id, question: s.askQuestion || '', subtask: s.askSub || '', subTitle: ((card.subtasks.find((x) => x.id === s.askSub) || {}).title) || '', state: s.estate, lastActivityAt: s.lastActivityAt }));
+    return { ...card, view: { subs, counts, asks, prs: [...prs.values()], resources: related, tickets: [...tickets], lastActivityAt: lastActivityAt || card.updatedAt, folder, workflows: workflowViews(card, folder) } };
   });
 
   // Connections nobody drew but the sessions imply.
@@ -297,7 +312,7 @@ function planAutoLinks(board, sessions) {
       if (sub.routineId) routineIds.add(sub.routineId);
     }
   }
-  const free = (s) => !linked.has(s.id) && !(meta[s.id] && meta[s.id].noAuto) && !(s.routineId && routineIds.has(s.routineId));
+  const free = (s) => !s.askCard && !linked.has(s.id) && !(meta[s.id] && meta[s.id].noAuto) && !(s.routineId && routineIds.has(s.routineId));
   const live = board.cards.filter((c) => !c.archived);
   const adds = [];
   const claim = (s, cardId, via, subtask) => {
@@ -741,6 +756,32 @@ function sessionBrief(card, folder, item) {
   return `Work on Taskboard card ${card.key}, sub-task ${item.id} "${title}" (part of "${card.title}")${where}.\n\nThis session does that one sub-task; the card is the task it belongs to. First read the card with board_get_card (card: "${card.key}"), or the file ~/.claude/taskboard/cards/${card.key}.md, for its description, notes and what its other sessions already did, and link this session to it with board_link_session (card: "${card.key}", subtask: "${item.id}"). Then: ${title}`;
 }
 
+/**
+ * The prompt for a one-off question about a card (or one of its sub-tasks). The
+ * card is the context, but the session stays off the card: it reads only what the
+ * question needs, answers short, and archives itself once the user says it is answered.
+ * The user types the question after "My question:".
+ */
+function askBrief(card, folder, item) {
+  const where = folder ? ` Run in ${folder}.` : '';
+  const one = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const about = item
+    ? `, sub-task ${item.id} "${one(item.title)}"${item.sessionId ? ` (Claude session ${item.sessionId})` : ''}`
+    : '';
+  const focusOn = item
+    ? ` The question is about the sub-task "${one(item.title)}"${item.sessionId ? `; open that session's steps or transcript only if the card does not answer it` : ''}.`
+    : '';
+  return [
+    `Ask about Taskboard card ${card.key}${about} ("${one(card.title)}"): a one-off question, not work on the card.${where}`,
+    '',
+    `Context: read the card with board_get_card (card: "${card.key}").${focusOn} Open its other sessions, artifacts, PRs or files only if the question needs them, and stop reading once you can answer.`,
+    `Rules: do not link this session to the card, add notes, change the card, or edit files. Load the short-visual-answers skill and answer with it: the short answer first, a picture only if it helps.`,
+    `When done: ask me (wrap_up) whether that answers it. When I say yes, archive this session with archive_session (session_id "self").`,
+    '',
+    'My question: ',
+  ].join('\n');
+}
+
 /** The link that opens Claude's new-session page with the brief in the prompt box, in `folder` when given. */
 function newSessionUrl(brief, folder) {
   return `claude://code/new?${folder ? `folder=${encodeURIComponent(folder)}&` : ''}q=${encodeURIComponent(brief)}`;
@@ -1001,7 +1042,7 @@ function exportMarkdown(state) {
 }
 
 module.exports = {
-  buildState, planAutoLinks, applyAutoLinks, planAutoMoves, applyAutoMoves, planRemember, applyRemember, seed, exportMarkdown, cardMarkdown, overviewMarkdown, sessionBrief, newSessionUrl, folderResolver,
+  buildState, planAutoLinks, applyAutoLinks, planAutoMoves, applyAutoMoves, planRemember, applyRemember, seed, exportMarkdown, cardMarkdown, overviewMarkdown, sessionBrief, askBrief, newSessionUrl, folderResolver,
   cardCursorFiles, cursorPrompt, sessionCursorPrompt, subtaskCursorPrompt, cursorUrl, openCursorHandoff, cardCursorHandoff, sessionCursorHandoff, subtaskCursorHandoff, sessionFolder, CURSOR_URL_MAX,
   effectiveState, ackToken, inferStatus, SUB_LABEL, STATE_LABEL, fmtDate,
 };

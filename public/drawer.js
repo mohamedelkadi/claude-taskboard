@@ -53,6 +53,27 @@ function sessionDetailHtml(s) {
 
 const DATE_SORTS = new Set(['recent', 'newest', 'oldest']);
 
+/** "?" on a sub-task: a one-off question about it, with the card as context. */
+function askButton(sub) {
+  return `<button class="btn small ghost sub-start ask-btn" data-act="ask" data-sub="${esc(sub.id)}" title="Ask a one-off question about this sub-task. The session reads the card for context but stays off it">? Ask</button>`;
+}
+
+/** Open questions asked from this card. They are not sub-tasks and not in the card's file. */
+function questionsSection(card) {
+  const asks = card.view.asks || [];
+  if (!asks.length) return '';
+  const x = ix();
+  const rows = asks
+    .map((a) => {
+      const s = x.sessions.get(a.sessionId);
+      const q = a.question || (s && s.title) || 'Question';
+      const about = a.subTitle ? `<span>about “${esc(a.subTitle)}”</span>` : '';
+      return `<div class="sub linked ask-row"><div class="sub-main"><div class="sub-title">? ${esc(q)}</div><div class="sub-meta">${stateChip(a.state)}${about}<span title="${esc(fullDate(a.lastActivityAt))}">${esc(ago(a.lastActivityAt))}</span></div></div>${openButton(s, a.state === 'needs_you' ? 'primary' : '')}<button class="icon-btn" data-act="ask-close" data-session="${esc(a.sessionId)}" title="Close: take it off this card. Archive it in Claude too if it is still open">✕</button></div>`;
+    })
+    .join('');
+  return `<div class="sec"><div class="sec-head"><h4>Questions</h4><span class="muted">${asks.length} open · not part of the card</span></div>${rows}</div>`;
+}
+
 function subRow(card, sub) {
   const x = ix();
   const s = sub.sessionId ? x.sessions.get(sub.sessionId) : null;
@@ -105,8 +126,8 @@ function subRow(card, sub) {
   }
 
   const buttons = linked
-    ? `${openButton(s, sub.state === 'needs_you' ? 'primary' : '')}<button class="icon-btn" data-act="${s ? 'sub-toggle' : 'sub-remove'}" data-sub="${esc(sub.id)}" title="${s ? 'Details' : 'Remove'}">${s ? (open ? '▴' : '▾') : '✕'}</button>`
-    : `<span class="open-btns sub-starts"><button class="btn small ghost sub-start" data-act="sub-start" data-sub="${esc(sub.id)}" title="Open a new Claude session for this sub-task, with the card as its context. This item becomes that session.">▶ Claude</button><button class="btn small ghost sub-start" data-act="open-cursor" data-sub="${esc(sub.id)}" title="Open Cursor for this sub-task with the card's files as context">▶ Cursor</button></span><button class="icon-btn" data-act="sub-remove" data-sub="${esc(sub.id)}" title="Remove">✕</button>`;
+    ? `${openButton(s, sub.state === 'needs_you' ? 'primary' : '')}${askButton(sub)}<button class="icon-btn" data-act="${s ? 'sub-toggle' : 'sub-remove'}" data-sub="${esc(sub.id)}" title="${s ? 'Details' : 'Remove'}">${s ? (open ? '▴' : '▾') : '✕'}</button>`
+    : `<span class="open-btns sub-starts"><button class="btn small ghost sub-start" data-act="sub-start" data-sub="${esc(sub.id)}" title="Open a new Claude session for this sub-task, with the card as its context. This item becomes that session.">▶ Claude</button><button class="btn small ghost sub-start" data-act="open-cursor" data-sub="${esc(sub.id)}" title="Open Cursor for this sub-task with the card's files as context">▶ Cursor</button>${askButton(sub)}</span><button class="icon-btn" data-act="sub-remove" data-sub="${esc(sub.id)}" title="Remove">✕</button>`;
 
   return `<div class="sub${sub.status === 'done' ? ' is-done' : ''}${linked ? ' linked' : ''}${open ? ' expanded' : ''}${sub.depth ? ' nested' : ''}">${select}<div class="sub-main">${title}${meta}${needs}${detail}</div>${buttons}</div>`;
 }
@@ -180,6 +201,7 @@ function drawerHtml(card) {
       <span class="grow"></span>
       <div class="d-actions">
         <button class="btn small primary" data-act="start-session" title="${card.view.folder ? `Open a new Claude session in ${esc(shortPath(card.view.folder))}, with this card's brief already in the prompt box` : `Open a new Claude session with this card's brief already in the prompt box. No folder is known for this card's project yet, so you pick it in Claude`}">Start a session</button>
+        <button class="btn small" data-act="ask" title="Ask a one-off question about this card. It opens a short Claude session that reads the card for context but stays off it, and archives itself once you say it is answered">Ask</button>
         <button class="btn small" data-act="open-cursor" title="${card.view.folder ? `Open ${esc(shortPath(card.view.folder))} in Cursor with every session on this card` : `Open Cursor with every session on this card`}">Open in Cursor</button>
         <button class="btn small ghost" data-act="copy-brief" title="Copy the brief instead, to paste into a session yourself">Copy brief</button>
         <button class="btn small ghost" data-act="card-archive">${card.archived ? 'Restore' : 'Archive'}</button>
@@ -212,6 +234,8 @@ function drawerHtml(card) {
           <button class="btn" data-act="link-sessions">Link sessions…</button>
         </div>
       </div>
+
+      ${questionsSection(card)}
 
       ${workflowsSection(card)}
 
@@ -573,6 +597,18 @@ async function startSession(subtask) {
       : `Claude is opening a new session with the brief filled in (it is on your clipboard too). No folder is known for ${card.project ? `“${card.project}”` : 'this card'} yet, so pick the folder in Claude before you send.`
   );
 }
+ACTIONS['ask'] = async (el) => {
+  const card = currentCard();
+  if (!card) return;
+  const subtask = el.dataset.sub || undefined;
+  const j = await post('/api/new-session', { card: card.key, subtask, ask: true }).catch(() => null);
+  if (!j || !j.ok) return toast((j && j.error) || 'Could not open the Claude app.', 'error');
+  await copyText(j.brief);
+  toast(`Claude is opening a question session${j.folder ? ` in ${shortPath(j.folder)}` : ''} (the brief is on your clipboard too). Type your question after “My question:” and send. It stays off the card and archives itself when you say it is answered.`);
+};
+ACTIONS['ask-close'] = async (el) => {
+  if (await op('session.meta', { sessionIds: [el.dataset.session], askClosed: true })) toast('Question closed.');
+};
 ACTIONS['copy-brief'] = async () => {
   const card = currentCard();
   if (!card) return;

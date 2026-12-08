@@ -489,6 +489,8 @@ const OPS = {
     for (const sid of ids) {
       const m = { ...(b.sessionMeta[sid] || {}) };
       if (a.hidden !== undefined) a.hidden ? (m.hidden = true) : delete m.hidden;
+      // askClosed: a question asked from a card that the user has closed on the board
+      if (a.askClosed !== undefined) a.askClosed ? (m.askClosed = true) : delete m.askClosed;
       if (a.ack !== undefined) {
         const token = a.ack && typeof a.ack === 'object' ? a.ack[sid] : a.ack;
         token ? (m.ack = String(token)) : delete m.ack;

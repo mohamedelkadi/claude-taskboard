@@ -268,6 +268,36 @@ test('a session started with a card\'s brief joins that card on its own', async 
   assert.equal(view.applyAutoLinks(claude.scan()), 0);
 });
 
+test('a question asked from a card stays off it, and shows under Questions until closed', async () => {
+  const made = store.apply('card.create', { title: 'Asked about' });
+  const item = store.apply('subtask.add', { card: made.id, title: 'Pick a cache' });
+  const brief = view.askBrief(store.findCard(store.load(), made.id), '/work/app', item);
+  assert.match(brief, new RegExp(`^Ask about Taskboard card ${made.key}, sub-task ${item.id} `));
+  assert.match(brief, /short-visual-answers/);
+  assert.match(brief, /archive_session \(session_id "self"\)/);
+  assert.match(brief, /My question: $/);
+  const id = `local_${fx.uuid(31)}`;
+  fx.desktopSession(id, 31, { title: 'Which cache' });
+  fs.writeFileSync(
+    path.join(P.PROJECTS_DIR, '-work-app', `${fx.uuid(131)}.jsonl`),
+    JSON.stringify({ type: 'user', isSidechain: false, cwd: '/work/app', timestamp: new Date().toISOString(), message: { role: 'user', content: brief + 'redis or memcached?' } }) + '\n'
+  );
+  claude.scan();
+  await claude.scanTranscript(fx.uuid(131));
+  const scan = claude.scan();
+  const s = scan.sessions.find((x) => x.id === id);
+  assert.deepEqual([s.askCard, s.askSub, s.askQuestion, s.briefCard], [made.key, item.id, 'redis or memcached?', undefined]);
+  assert.equal(view.applyAutoLinks(scan), 0, 'not linked to the card');
+  let st = state();
+  const c = card(st, 'Asked about');
+  assert.equal(c.view.subs.length, 1, 'not a sub-task');
+  assert.deepEqual(c.view.asks.map((a) => [a.sessionId, a.question, a.subTitle]), [[id, 'redis or memcached?', 'Pick a cache']]);
+  assert.ok(st.sessions.find((x) => x.id === id).hidden, 'not in the unsorted list');
+  assert.doesNotMatch(view.cardMarkdown(c, st), /redis/, 'not in the card file');
+  store.apply('session.meta', { sessionIds: [id], askClosed: true });
+  assert.deepEqual(card(state(), 'Asked about').view.asks, []);
+});
+
 test('a link typed as the ticket is kept as typed, and is not a ticket key', () => {
   const link = 'https://acme.slack.com/archives/C04ABC/p1795';
   const made = store.apply('card.create', { title: 'With a link', ticket: link, auto: { ticketKeys: [link, 'shop-9'] } });

@@ -190,6 +190,7 @@ a.chip:hover { text-decoration: none; color: var(--text); }
 .sig.running { background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running); }
 .sig.needs { background: color-mix(in srgb, var(--needs) 20%, transparent); color: var(--needs); }
 .sig.review { background: color-mix(in srgb, var(--review) 18%, transparent); color: var(--review); }
+.sig.ask { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
 .card-foot { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
 .state-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--idle); margin-top: 5px; }
 .state-dot.running { background: var(--running); animation: pulse 1.4s ease-in-out infinite; }
@@ -556,7 +557,8 @@ mark { background: color-mix(in srgb, var(--needs) 38%, transparent); color: inh
 .open-btn.narrow .wide { display: none; }
 .sess > .open-btns .open-btn { padding: 1px 8px; font-size: 11.5px; border-color: var(--line); margin-top: 1px; }
 .sub > .open-btns { margin-top: 1px; }
-.sub-starts .sub-start { padding: 1px 8px; font-size: 11.5px; }
+.sub-starts .sub-start, .sub > .ask-btn { padding: 1px 8px; font-size: 11.5px; }
+.ask-row .sub-title { font-weight: 500; }
 .dlg-foot .open-btn, .dlg-body .open-btn { padding: 6px 11px; font-size: inherit; }
 @media (max-width: 760px) {
   table.sessions .open-btn .wide { display: none; }

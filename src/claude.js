@@ -418,7 +418,8 @@ function handleLine(buf, d) {
       if (!d.cwd && o.cwd) d.cwd = o.cwd;
       if (!d.firstPrompt) {
         const t = userText(o);
-        if (t) d.firstPrompt = trimText(t, 500);
+        // an "Ask" brief ends with the question, so keep enough of it to show the question
+        if (t) d.firstPrompt = trimText(t, t.startsWith('Ask about Taskboard card ') ? 2500 : 500);
       }
       return;
     }
@@ -643,6 +644,14 @@ function scan() {
         // started from one of the card's checklist items
         const item = /^Work on Taskboard card [A-Za-z0-9-]+, sub-task (s_[0-9a-f]{8})\b/.exec(d.firstPrompt);
         if (item) s.briefSub = item[1];
+      }
+      // "Ask" on a card or sub-task: a one-off question that uses the card as context but stays off it
+      const ask = /^Ask about Taskboard card ([A-Za-z][A-Za-z0-9]*-\d+)(?:, sub-task (s_[0-9a-f]{8}))?/.exec(d.firstPrompt || '');
+      if (ask) {
+        s.askCard = ask[1].toUpperCase();
+        if (ask[2]) s.askSub = ask[2];
+        // the brief ends with "My question:" and what the user typed after it
+        s.askQuestion = ((/\bMy question:\s*([\s\S]*)$/.exec(d.firstPrompt) || [])[1] || '').trim().slice(0, 200);
       }
     } else {
       s.steps = null;

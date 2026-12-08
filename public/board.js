@@ -20,6 +20,8 @@ function cardFace(card) {
   const wfFailed = wfs.filter((w) => !w.running && w.last && ['failed', 'timeout', 'interrupted'].includes(w.last.status)).length;
   if (wfRunning) sig.push(`<span class="sig running" title="A workflow on this card is running">⚙ ${wfRunning === 1 ? 'workflow' : wfRunning + ' workflows'} running</span>`);
   if (wfFailed) sig.push(`<span class="sig failed" title="A workflow's last run did not succeed. Open the card to see why.">⚙ ${wfFailed === 1 ? 'workflow' : wfFailed + ' workflows'} failed</span>`);
+  const asks = v.asks || [];
+  if (asks.length) sig.push(`<span class="sig ${asks.some((a) => a.state === 'needs_you') ? 'needs' : 'ask'}" title="Open questions asked from this card (not part of the card)">? ${asks.length} question${asks.length === 1 ? '' : 's'}</span>`);
   const prs = v.prs.slice().sort((a, b) => (a.state === 'OPEN' ? -1 : 1) - (b.state === 'OPEN' ? -1 : 1)).slice(0, 3);
   const saving = S.pending.has(card.id); // dropped here, not yet confirmed by the board
   return `

@@ -380,8 +380,9 @@ async function handle(req, res) {
       const folder = (shown && shown.view.folder) || '';
       // from a checklist item: the session works on that item, with the card as its context
       const item = body.subtask ? store.findSubtask(card, body.subtask) : null;
-      if (item && (item.sessionId || item.routineId)) return json(res, 400, { ok: false, error: 'Start a session from a checklist item, not from a session.' });
-      const brief = view.sessionBrief(card, folder, item);
+      // "Ask": a one-off question about the card or any of its sub-tasks, sessions included
+      if (!body.ask && item && (item.sessionId || item.routineId)) return json(res, 400, { ok: false, error: 'Start a session from a checklist item, not from a session.' });
+      const brief = body.ask ? view.askBrief(card, folder, item) : view.sessionBrief(card, folder, item);
       if (!body.copyOnly) launch(view.newSessionUrl(brief, folder));
       return json(res, 200, { ok: true, brief, folder });
     }
