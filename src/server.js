@@ -427,6 +427,18 @@ async function handle(req, res) {
       rebuild();
       return send(res, 200, `{"ok":true,"result":${JSON.stringify(run)},"state":${stateJson}}`);
     }
+    if (p === '/api/workflow/open') {
+      // Opens a finished run's session in the Claude app, which imports it from its
+      // transcript. Only ever a run's own session id; never a URL from the request.
+      const runId = String(body.run || '');
+      const card = store.load().cards.find((c) => (c.runs || []).some((r) => r.id === runId));
+      const run = card && card.runs.find((r) => r.id === runId);
+      if (!run) throw new store.UserError('That run is gone.');
+      if (run.status === 'running') throw new store.UserError('It is still running. Open it once it has finished.');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(run.sessionId || '')) throw new store.UserError('That run has no session to open.');
+      launch(`claude://resume?session=${run.sessionId}`);
+      return json(res, 200, { ok: true });
+    }
     if (p === '/api/workflow/stop') {
       if (!workflows.stop(String(body.run || ''), 'manual')) throw new store.UserError('That run is not running any more.');
       return json(res, 200, { ok: true });

@@ -117,10 +117,10 @@ A **workflow** is a prompt saved on a card that the board runs for you with Clau
 - **New workflow** on a card asks for a name, what Claude should do (or start from an example: a morning summary, running the tests, checking a pull request, running a saved Claude workflow), the folder it works in (by default the one the card's sessions use), and what it may do:
   - **Read and report** reads files and runs only the commands your Claude settings already allow. The safe place to start.
   - **Edit files** also creates and changes files in its folder.
-  - **Anything** runs any command without asking, and has to be confirmed in so many words.
+  - **Bypass permissions** skips every permission check (`--dangerously-skip-permissions`), and has to be confirmed in so many words.
 - Nobody is there to answer while it runs, so what would need an approval is skipped. The run's log marks each skipped action, and the card counts them, so you can see when a workflow needs more room.
 - While it runs, the card shows what it is doing and for how long; **Watch** opens its log as it streams, and **Stop** ends it. The board card shows ⚙ while one runs, and when one failed.
-- When it finishes, its report is added to the card's notes (you can turn that off), where the card's next sessions read it. Each workflow keeps its last 10 runs, each with its log and a **Continue in terminal** command that resumes that run's session.
+- When it finishes, its report is added to the card's notes (you can turn that off), where the card's next sessions read it. Each workflow keeps its last 10 runs, each with its log, **Open in Claude** (the Claude app imports that run's session so you can ask it follow-up questions) and a **Continue in terminal** command that resumes it with the same permissions.
 - If Claude's login has expired, the run says so and how to log in again. The editor shows the login and how long it lasts: using Claude does not extend it, so log in again before it runs out if you rely on schedules.
 - The **Workflows** tab at the top lists every card's workflows in one place: what is running now, what failed last time, what runs next in order, and those you run by hand. Its pill counts the running ones (or, in red, the failed ones). **New workflow** there asks which card it belongs to.
 - Scheduled runs happen while the Mac is awake and the board is running. A time missed while the Mac slept runs once when it wakes. At most three workflows run at a time, each within its time limit (30 minutes unless you pick another).

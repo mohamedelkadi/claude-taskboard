@@ -87,6 +87,27 @@ test('the launcher endpoints: summary for the menu bar, brief for a new session'
   assert.equal(missing.status, 400);
 });
 
+test('a finished workflow run opens in the Claude app; a running one does not', async () => {
+  const made = await op('card.create', { title: 'Run to open' });
+  const key = made.json.result.key;
+  const sid = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+  store.mutate((b) => {
+    const card = store.findCard(b, key);
+    card.runs = [
+      { id: 'r_done0001', workflowId: 'w_x', status: 'succeeded', sessionId: sid, cwd: '/tmp' },
+      { id: 'r_live0001', workflowId: 'w_x', status: 'running', sessionId: sid, cwd: '/tmp' },
+      { id: 'r_bad00001', workflowId: 'w_x', status: 'failed', sessionId: 'not-a-uuid', cwd: '/tmp' },
+    ];
+  });
+  const post = (run) => request('POST', '/api/workflow/open', { body: { run }, headers: { 'content-type': 'application/json' } });
+  assert.equal((await post('r_done0001')).json.ok, true);
+  const live = await post('r_live0001');
+  assert.equal(live.status, 400);
+  assert.match(live.json.error, /still running/);
+  assert.equal((await post('r_bad00001')).status, 400, 'only a real session id is ever put in the link');
+  assert.equal((await post('r_gone0001')).status, 400);
+});
+
 test('Open in Cursor returns the card and session file paths without launching', async () => {
   const made = await op('card.create', { title: 'Cursor open', sessionIds: [fx.ids.root] });
   const key = made.json.result.key;
