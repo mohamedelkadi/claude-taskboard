@@ -10,6 +10,13 @@ const S = {
   expanded: new Set(), // sub-tasks unfolded in the drawer
   details: new Map(), // session id -> transcript detail
   showDoneSubs: true, // ticked-off checklist items stay in sight until hidden
+  hideDoneSubs: (() => {
+    try {
+      return localStorage.getItem('tb-hide-done-subs') === '1';
+    } catch (_) {
+      return false;
+    }
+  })(), // "Hide done" in a card's sub-tasks: every done row, sessions too, kept per browser
   subSort: (() => {
     try {
       const v = localStorage.getItem('tb-sub-sort');

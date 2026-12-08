@@ -148,7 +148,10 @@ function drawerHtml(card) {
   const open = [];
   const done = [];
   let into = open;
-  for (const s of SubSort.subTree(v.subs, S.subSort)) {
+  const tree = SubSort.subTree(v.subs, S.subSort);
+  const shown = S.hideDoneSubs ? SubSort.hideDone(tree) : tree;
+  const hidden = tree.length - shown.length;
+  for (const s of shown) {
     if (!s.depth) into = folds(s) ? done : open;
     into.push(s);
   }
@@ -199,8 +202,9 @@ function drawerHtml(card) {
       <div class="sec"><div class="sec-head"><h4>Description</h4></div>${desc}</div>
 
       <div class="sec">
-        <div class="sec-head"><h4>Sub-tasks</h4><span class="muted">${v.counts.done}/${v.counts.total}</span>${v.counts.total ? `<div class="bar" style="max-width:160px"><i style="width:${pct}%"></i></div>` : ''}${v.subs.length > 1 ? `<span class="grow"></span><select class="field sub-sort" data-change="sub-sort" data-keep="sub-sort" title="Order of the sub-tasks">${Object.entries(SubSort.SORTS).map(([k, l]) => `<option value="${k}"${k === S.subSort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>
+        <div class="sec-head"><h4>Sub-tasks</h4><span class="muted">${v.counts.done}/${v.counts.total}</span>${v.counts.total ? `<div class="bar" style="max-width:160px"><i style="width:${pct}%"></i></div>` : ''}${v.subs.length > 1 ? `<span class="grow"></span><select class="field sub-sort" data-change="sub-sort" data-keep="sub-sort" title="Order of the sub-tasks">${Object.entries(SubSort.SORTS).map(([k, l]) => `<option value="${k}"${k === S.subSort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}${v.counts.done || S.hideDoneSubs ? `<label class="hide-done" title="Hide every done sub-task, sessions too, to find what is still pending"><input type="checkbox" data-change="hide-done-subs"${S.hideDoneSubs ? ' checked' : ''}> Hide done</label>` : ''}</div>
         ${open.map((s) => subRow(card, s)).join('')}
+        ${hidden ? `<div class="muted hidden-done">${hidden} done sub-task${hidden === 1 ? '' : 's'} hidden${shown.length ? '' : ' · nothing pending'}</div>` : ''}
         ${!v.subs.length ? '<div class="muted" style="padding:4px 8px">No sub-tasks yet. Add checklist items, or link the Claude sessions doing the work.</div>' : ''}
         ${done.length ? `<button class="fold" data-act="toggle-done-subs">${S.showDoneSubs ? '▾ Hide' : '▸ Show'} ${done.length} done</button>${S.showDoneSubs ? done.map((s) => subRow(card, s)).join('') : ''}` : ''}
         <div class="add-row">
@@ -547,6 +551,13 @@ CHANGES['sub-sort'] = (el) => {
     localStorage.setItem('tb-sub-sort', S.subSort);
   } catch (_) {}
   render();
+};
+CHANGES['hide-done-subs'] = (el) => {
+  S.hideDoneSubs = el.checked;
+  try {
+    localStorage.setItem('tb-hide-done-subs', S.hideDoneSubs ? '1' : '0');
+  } catch (_) {}
+  renderDrawer();
 };
 ACTIONS['start-session'] = () => startSession();
 ACTIONS['sub-start'] = (el) => startSession(el.dataset.sub);

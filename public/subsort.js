@@ -45,7 +45,24 @@
     return out;
   }
 
-  const api = { SORTS, subTree };
+  /**
+   * The tree from subTree without its done rows. A done item that still has an
+   * unfinished session under it stays, so that session keeps its parent.
+   */
+  function hideDone(tree) {
+    const out = [];
+    for (let i = 0; i < tree.length; i++) {
+      const s = tree[i];
+      if (s.depth) continue;
+      const kids = [];
+      while (i + 1 < tree.length && tree[i + 1].depth) kids.push(tree[++i]);
+      const left = kids.filter((k) => k.status !== 'done');
+      if (s.status !== 'done' || left.length) out.push(s, ...left);
+    }
+    return out;
+  }
+
+  const api = { SORTS, subTree, hideDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SubSort = api;
 })(typeof window !== 'undefined' ? window : globalThis);

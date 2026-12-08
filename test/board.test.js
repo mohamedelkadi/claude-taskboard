@@ -399,6 +399,13 @@ test('sub-tasks sort by any of their dates, state or title, with sessions under 
   assert.equal(ids('oldest'), 'a0 c1 d1 b0');
   assert.equal(ids('attention'), 'a0 c1 d1 b0');
   assert.equal(ids('title'), 'b0 a0 c1 d1');
+  const { hideDone } = require('../public/subsort');
+  const hid = (list) => hideDone(subTree(list, 'board')).map((s) => s.id + s.depth).join(' ');
+  assert.equal(hid(subs), 'a0 c1 d1', 'the done session goes');
+  const doneItem = subs.map((s) => (s.id === 'a' ? { ...s, status: 'done' } : s));
+  assert.equal(hid(doneItem), 'a0 c1 d1', 'a done item keeps its pending sessions');
+  const allDone = doneItem.map((s) => ({ ...s, status: 'done' }));
+  assert.equal(hid(allDone), '', 'everything done: nothing left');
   const md = view.cardMarkdown(card(state(), 'Parent task'), state(), 'recent');
   assert.match(md, /sorted: most recent activity/);
 });
