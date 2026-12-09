@@ -511,6 +511,12 @@ table.sessions tr.sel td { background: color-mix(in srgb, var(--accent) 9%, tran
 .diary-facts > span { white-space: nowrap; }
 .diary-facts .chip { margin-left: -8px; }
 .diary-facts .muted + .chip { margin-left: 0; }
+.standup { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.standup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.standup-title { font-weight: 600; }
+.standup-list { margin: 8px 0 2px; padding-left: 22px; line-height: 1.5; }
+.standup-list li + li { margin-top: 2px; }
+.standup-error { margin-top: 8px; color: var(--danger); font-size: 13px; }
 textarea.day-note { display: block; width: 100%; resize: vertical; margin: 12px 0 14px; background: var(--panel); min-height: 34px; }
 .dsess { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin-bottom: 10px; padding: 10px 12px 8px; }
 .dsess-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

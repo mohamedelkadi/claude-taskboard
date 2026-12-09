@@ -232,9 +232,69 @@ function diaryDay(d) {
       ${p.day !== d.today ? '<button class="btn small" data-act="diary-day" data-day="">Latest</button>' : ''}
     </div>
     ${t.sessions ? `<div class="diary-facts">${facts.map((f) => `<span>${f}</span>`).join('')}<span class="muted">${hm(t.first)} – ${hm(t.last)}</span>${t.projects.map(projChip).join('')}</div>` : ''}
+    ${t.sessions ? diaryStandup(p) : ''}
     <textarea class="field day-note" data-commit="diary-note" data-day="${esc(p.day)}" data-keep="diary-note-${esc(p.day)}" rows="${Math.min(8, Math.max(1, p.note.split('\n').length))}" placeholder="Your own note for this day…">${esc(p.note)}</textarea>
     ${p.sessions.map(diarySession).join('') || `<div class="empty-state">${S.project ? `Nothing recorded for ${esc(S.project)} on this day.` : 'Nothing recorded on this day.'}</div>`}`;
 }
+
+// ---------- standup ----------
+
+/** The day's standup: a button that has Claude write it, the numbered list, and Sync with Jira. */
+function diaryStandup(p) {
+  const s = p.standup || {};
+  const jira = s.jira || {};
+  const jiraOk = jira.state === 'connected' || jira.state === 'unknown';
+  const jiraTip = jira.state === 'connected'
+    ? `Open a Claude session that checks your current Jira sprint (${jira.name}) and proposes moves, comments and new tasks. Nothing changes until you approve.`
+    : jira.state === 'needs-auth'
+      ? `Jira (${jira.name}) is set up but not signed in. Run /mcp in Claude to sign in.`
+      : jira.state === 'none'
+        ? 'No Jira or Atlassian connector is set up in Claude.'
+        : 'Open a Claude session that syncs this standup with your current Jira sprint.';
+  const items = s.text ? s.text.split('\n').map((l) => l.replace(/^\d+[.)]\s+/, '')).filter(Boolean) : [];
+  const busy = s.running;
+  return `
+    <section class="standup${items.length || busy ? ' has' : ''}">
+      <header class="standup-head">
+        <span class="standup-title">Standup</span>
+        ${s.at && !busy ? `<span class="muted" title="${esc(new Date(s.at).toLocaleString())}">written ${hm(s.at)}</span>` : ''}
+        <span class="grow"></span>
+        ${items.length && !busy ? '<button class="btn small" data-act="standup-copy" title="Copy the list">Copy</button>' : ''}
+        ${items.length && !busy ? `<button class="btn small" data-act="standup-jira" title="${esc(jiraTip)}" ${jiraOk ? '' : 'disabled'}>Sync with Jira</button>` : ''}
+        <button class="btn small${items.length ? '' : ' primary'}" data-act="standup-make" ${busy ? 'disabled' : ''} title="Claude reads this day's diary and writes a short numbered standup">${busy ? 'Writing…' : items.length ? 'Rewrite' : 'Write standup'}</button>
+      </header>
+      ${busy ? '<div class="dnone">Claude is reading the day and writing the standup…</div>' : ''}
+      ${s.error && !busy ? `<div class="standup-error">${esc(s.error)}</div>` : ''}
+      ${items.length && !busy ? `<ol class="standup-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    </section>`;
+}
+
+ACTIONS['standup-make'] = async () => {
+  const p = S.diary.data && S.diary.data.day;
+  if (!p) return;
+  p.standup = { ...(p.standup || {}), running: true, error: '' };
+  renderMain();
+  const j = await post('/api/diary/standup', { day: p.day, project: diaryProject() }).catch(() => null);
+  if (!j || !j.ok) {
+    p.standup.running = false;
+    renderMain();
+    return toast((j && j.error) || 'Could not start Claude.', 'error');
+  }
+};
+ACTIONS['standup-copy'] = async () => {
+  const p = S.diary.data && S.diary.data.day;
+  if (!p || !p.standup || !p.standup.text) return;
+  await copyText(p.standup.text);
+  toast('Standup copied.');
+};
+ACTIONS['standup-jira'] = async () => {
+  const p = S.diary.data && S.diary.data.day;
+  if (!p) return;
+  const j = await post('/api/diary/jira', { day: p.day, project: diaryProject() }).catch(() => null);
+  if (!j || !j.ok) return toast((j && j.error) || 'Could not open the Claude app.', 'error');
+  await copyText(j.brief);
+  toast('Claude is opening a new session with the Jira sync brief filled in (it is on your clipboard too). Pick a folder if it asks, then send. It proposes the changes and waits for your OK before touching Jira.');
+};
 
 // ---------- search results ----------
 

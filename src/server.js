@@ -15,6 +15,7 @@ const diary = require('./diary');
 const search = require('./search');
 const attachments = require('./attachments');
 const workflows = require('./workflows');
+const standup = require('./standup');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -71,7 +72,8 @@ function summary() {
 }
 
 /** What open pages compare against what they have: the board's version and the diary's. */
-const versions = () => JSON.stringify({ version, diary: diary.rev() });
+standup.onChange(() => announce());
+const versions = () => JSON.stringify({ version, diary: diary.rev() + standup.rev() });
 
 /** Tell open pages that the board or the diary changed. Says nothing when neither did. */
 function announce() {
@@ -316,7 +318,11 @@ async function handle(req, res) {
     if (p === '/api/diary') {
       if (!state) return json(res, 503, { ok: false, error: 'The board is still starting.' });
       const arg = (name, max) => (url.searchParams.get(name) || '').slice(0, max);
-      return json(res, 200, diary.page({ day: arg('day', 10), q: arg('q', 200), project: arg('project', 200) }, state));
+      const out = diary.page({ day: arg('day', 10), q: arg('q', 200), project: arg('project', 200) }, state);
+      // the day's standup, written by Claude on request, and whether Jira is there to sync it with
+      out.v += standup.rev();
+      if (out.day) out.day.standup = { ...standup.get(out.day.day, arg('project', 200)), jira: standup.jira() };
+      return json(res, 200, out);
     }
     if (p === '/api/search') {
       if (!state) return json(res, 503, { ok: false, error: 'The board is still starting.' });
@@ -385,6 +391,24 @@ async function handle(req, res) {
       const brief = body.ask ? view.askBrief(card, folder, item) : view.sessionBrief(card, folder, item);
       if (!body.copyOnly) launch(view.newSessionUrl(brief, folder));
       return json(res, 200, { ok: true, brief, folder });
+    }
+    if (p === '/api/diary/standup') {
+      if (!state) return json(res, 503, { ok: false, error: 'The board is still starting.' });
+      try {
+        return json(res, 200, { ok: true, standup: standup.generate(String(body.day || ''), String(body.project || '').slice(0, 200), state) });
+      } catch (e) {
+        throw new store.UserError(e.message);
+      }
+    }
+    if (p === '/api/diary/jira') {
+      // opens a new Claude session with the standup in its prompt box; the user sends it and approves each change
+      const day = String(body.day || '');
+      const project = String(body.project || '').slice(0, 200);
+      const s = standup.get(day, project);
+      if (!s.text) throw new store.UserError('Write the standup first.');
+      const brief = standup.jiraBrief(day, project, s.text);
+      if (!body.copyOnly) launch(view.newSessionUrl(brief, ''));
+      return json(res, 200, { ok: true, brief });
     }
     if (p === '/api/open-cursor') {
       // Session: resume one. Sub-task: start that checklist item. Card: whole task.
