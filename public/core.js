@@ -46,6 +46,7 @@ const S = {
     latest: 0,
     req: 0,
     timer: null,
+    standupProject: '', // the project picked in the Standup box
     open: new Set(), // sessions shown in full
     wide: new Set(), // long entries shown in full
   },

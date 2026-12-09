@@ -319,9 +319,14 @@ async function handle(req, res) {
       if (!state) return json(res, 503, { ok: false, error: 'The board is still starting.' });
       const arg = (name, max) => (url.searchParams.get(name) || '').slice(0, max);
       const out = diary.page({ day: arg('day', 10), q: arg('q', 200), project: arg('project', 200) }, state);
-      // the day's standup, written by Claude on request, and whether Jira is there to sync it with
+      // the day's standups, written by Claude on request, and whether Jira is there to sync them with
       out.v += standup.rev();
-      if (out.day) out.day.standup = { ...standup.get(out.day.day, arg('project', 200)), jira: standup.jira() };
+      // one standup per project that worked that day: the page picks which to show
+      if (out.day) {
+        out.day.standups = {};
+        for (const proj of out.day.totals.projects) out.day.standups[proj] = standup.get(out.day.day, proj);
+        out.day.jira = standup.jira();
+      }
       return json(res, 200, out);
     }
     if (p === '/api/search') {
@@ -394,6 +399,7 @@ async function handle(req, res) {
     }
     if (p === '/api/diary/standup') {
       if (!state) return json(res, 503, { ok: false, error: 'The board is still starting.' });
+      if (!String(body.project || '').trim()) throw new store.UserError('Pick a project first: a standup covers one project.');
       try {
         return json(res, 200, { ok: true, standup: standup.generate(String(body.day || ''), String(body.project || '').slice(0, 200), state) });
       } catch (e) {

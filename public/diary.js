@@ -239,10 +239,20 @@ function diaryDay(d) {
 
 // ---------- standup ----------
 
-/** The day's standup: a button that has Claude write it, the numbered list, and Sync with Jira. */
+/** The project the standup is for: the one picked in its box, else the board's filter, else the day's only project. */
+function standupProject(p) {
+  const projects = p.totals.projects;
+  const picked = S.diary.standupProject;
+  if (picked && projects.includes(picked)) return picked;
+  if (S.project && projects.includes(S.project)) return S.project;
+  return projects.length === 1 ? projects[0] : '';
+}
+
+/** The day's standup for one project: a picker, a button that has Claude write it, the list, and Sync with Jira. */
 function diaryStandup(p) {
-  const s = p.standup || {};
-  const jira = s.jira || {};
+  const proj = standupProject(p);
+  const s = (p.standups || {})[proj] || {};
+  const jira = p.jira || {};
   const jiraOk = jira.state === 'connected' || jira.state === 'unknown';
   const jiraTip = jira.state === 'connected'
     ? `Open a Claude session that checks your current Jira sprint (${jira.name}) and proposes moves, comments and new tasks. Nothing changes until you approve.`
@@ -253,44 +263,55 @@ function diaryStandup(p) {
         : 'Open a Claude session that syncs this standup with your current Jira sprint.';
   const items = s.text ? s.text.split('\n').map((l) => l.replace(/^\d+[.)]\s+/, '')).filter(Boolean) : [];
   const busy = s.running;
+  const options = [`<option value="" ${proj ? '' : 'selected'} disabled>Pick a project…</option>`]
+    .concat(p.totals.projects.map((x) => `<option value="${esc(x)}" ${x === proj ? 'selected' : ''}>${esc(x)}${(p.standups || {})[x] && p.standups[x].text ? ' ✓' : ''}</option>`));
   return `
     <section class="standup${items.length || busy ? ' has' : ''}">
       <header class="standup-head">
         <span class="standup-title">Standup</span>
+        <select class="field small standup-proj" data-change="standup-proj" title="A standup covers one project">${options.join('')}</select>
         ${s.at && !busy ? `<span class="muted" title="${esc(new Date(s.at).toLocaleString())}">written ${hm(s.at)}</span>` : ''}
         <span class="grow"></span>
         ${items.length && !busy ? '<button class="btn small" data-act="standup-copy" title="Copy the list">Copy</button>' : ''}
         ${items.length && !busy ? `<button class="btn small" data-act="standup-jira" title="${esc(jiraTip)}" ${jiraOk ? '' : 'disabled'}>Sync with Jira</button>` : ''}
-        <button class="btn small${items.length ? '' : ' primary'}" data-act="standup-make" ${busy ? 'disabled' : ''} title="Claude reads this day's diary and writes a short numbered standup">${busy ? 'Writing…' : items.length ? 'Rewrite' : 'Write standup'}</button>
+        <button class="btn small${items.length ? '' : ' primary'}" data-act="standup-make" ${busy || !proj ? 'disabled' : ''} title="${proj ? `Claude reads this day's ${esc(proj)} work and writes a short numbered standup` : 'Pick a project first'}">${busy ? 'Writing…' : items.length ? 'Rewrite' : 'Write standup'}</button>
       </header>
-      ${busy ? '<div class="dnone">Claude is reading the day and writing the standup…</div>' : ''}
+      ${busy ? `<div class="dnone">Claude is reading the day's ${esc(proj)} work and writing the standup…</div>` : ''}
       ${s.error && !busy ? `<div class="standup-error">${esc(s.error)}</div>` : ''}
       ${items.length && !busy ? `<ol class="standup-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     </section>`;
 }
 
+CHANGES['standup-proj'] = (el) => {
+  S.diary.standupProject = el.value;
+  renderMain();
+};
 ACTIONS['standup-make'] = async () => {
   const p = S.diary.data && S.diary.data.day;
   if (!p) return;
-  p.standup = { ...(p.standup || {}), running: true, error: '' };
+  const proj = standupProject(p);
+  if (!proj) return toast('Pick a project first.', 'error');
+  p.standups = p.standups || {};
+  p.standups[proj] = { ...(p.standups[proj] || {}), running: true, error: '' };
   renderMain();
-  const j = await post('/api/diary/standup', { day: p.day, project: diaryProject() }).catch(() => null);
+  const j = await post('/api/diary/standup', { day: p.day, project: proj }).catch(() => null);
   if (!j || !j.ok) {
-    p.standup.running = false;
+    p.standups[proj].running = false;
     renderMain();
     return toast((j && j.error) || 'Could not start Claude.', 'error');
   }
 };
 ACTIONS['standup-copy'] = async () => {
   const p = S.diary.data && S.diary.data.day;
-  if (!p || !p.standup || !p.standup.text) return;
-  await copyText(p.standup.text);
+  const s = p && (p.standups || {})[standupProject(p)];
+  if (!s || !s.text) return;
+  await copyText(s.text);
   toast('Standup copied.');
 };
 ACTIONS['standup-jira'] = async () => {
   const p = S.diary.data && S.diary.data.day;
   if (!p) return;
-  const j = await post('/api/diary/jira', { day: p.day, project: diaryProject() }).catch(() => null);
+  const j = await post('/api/diary/jira', { day: p.day, project: standupProject(p) }).catch(() => null);
   if (!j || !j.ok) return toast((j && j.error) || 'Could not open the Claude app.', 'error');
   await copyText(j.brief);
   toast('Claude is opening a new session with the Jira sync brief filled in (it is on your clipboard too). Pick a folder if it asks, then send. It proposes the changes and waits for your OK before touching Jira.');

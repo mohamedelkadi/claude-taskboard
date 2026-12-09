@@ -160,7 +160,7 @@ Claude sessions can start a workflow with `board_run_workflow`, and a terminal w
 
 **Diary** shows one day at a time: every session you worked in, with what you asked, the recap of each turn (or how Claude's reply began when a turn has none), the steps finished, commits, pull requests and files edited. Pick a day in the calendar or step through days with `←` and `→`. The box at the top is your own note for the day.
 
-**Write standup** on a day has Claude read that day's diary and write a short numbered standup (it runs `claude -p` on your Claude login, with no tools, so it sees only the diary). **Copy** it, or **Sync with Jira**: that opens a new Claude session with the standup filled in, which checks your current sprint and proposes moves, comments and new tasks, and changes nothing until you approve. The button is greyed out when Claude Code has no Atlassian/Jira connector signed in.
+**Write standup** on a day: pick a project in the Standup box, and Claude reads that day's diary for that project only and write a short numbered standup (it runs `claude -p` on your Claude login, with no tools, so it sees only the diary). **Copy** it, or **Sync with Jira**: that opens a new Claude session with the standup filled in, which checks your current sprint and proposes moves, comments and new tasks, and changes nothing until you approve. The button is greyed out when Claude Code has no Atlassian/Jira connector signed in.
 
 ![Diary: one day of work, session by session](docs/screenshots/diary.png)
 
